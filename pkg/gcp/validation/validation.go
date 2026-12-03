@@ -162,13 +162,23 @@ func validateIpCidrRange(cidrRange string) error {
 	return nil
 }
 
+// forbiddenMetadataKeys lists GCE metadata keys that grant privileged execution or login access.
+// startup-script/startup-script-url run as root on every boot; ssh-keys grants persistent SSH login;
+// user-data was the original gate. All must be blocked to prevent pool-wide node compromise.
+var forbiddenMetadataKeys = map[string]struct{}{
+	"user-data":          {},
+	"startup-script":     {},
+	"startup-script-url": {},
+	"ssh-keys":           {},
+}
+
 func validateGCPMetadata(metadata []*api.GCPMetadata, fldPath *field.Path) []error {
 	var allErrs []error
 
 	for i, item := range metadata {
 		idxPath := fldPath.Index(i)
-		if item.Key == "user-data" {
-			allErrs = append(allErrs, field.Forbidden(idxPath.Child("key"), "user-data key is forbidden in metadata"))
+		if _, forbidden := forbiddenMetadataKeys[item.Key]; forbidden {
+			allErrs = append(allErrs, field.Forbidden(idxPath.Child("key"), fmt.Sprintf("%q is forbidden in metadata", item.Key)))
 		}
 	}
 
