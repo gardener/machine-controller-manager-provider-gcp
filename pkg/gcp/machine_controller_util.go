@@ -162,7 +162,7 @@ func (ms *MachinePlugin) CreateMachineUtil(_ context.Context, machineName string
 	instance.ServiceAccounts = serviceAccounts
 	operation, err := computeService.Instances.Insert(project, zone, instance).Context(ctx).Do()
 	if err != nil {
-		return "", classifyIfResourceExhaustedError(err)
+		return "", errors2.ClassifyInsertError(err)
 	}
 
 	if err := WaitUntilOperationCompleted(computeService, project, zone, operation.Name); err != nil {
@@ -408,14 +408,16 @@ func validateZone(zone string) error {
 
 func prepareErrorf(err error, format string, args ...interface{}) error {
 	var (
-		code    codes.Code
-		wrapped error
+		code      codes.Code
+		wrapped   error
+		notFound  *errors2.MachineNotFoundError
+		exhausted *errors2.MachineResourceExhaustedError
 	)
-	switch err.(type) {
-	case *errors2.MachineNotFoundError:
+	switch {
+	case errors.As(err, &notFound):
 		code = codes.NotFound
 		wrapped = err
-	case *errors2.MachineResourceExhaustedError:
+	case errors.As(err, &exhausted):
 		code = codes.ResourceExhausted
 		wrapped = errors.Wrap(err, fmt.Sprintf(format, args...))
 	default:
@@ -457,16 +459,7 @@ func WaitUntilOperationCompleted(computeService *compute.Service, project, zone,
 			if op.Error == nil {
 				return true, nil
 			}
-			var (
-				errorMessages []string
-				latestOpErr   *compute.OperationErrorErrors
-			)
-			for _, opErr := range op.Error.Errors {
-				latestOpErr = opErr
-				errorMessages = append(errorMessages, opErr.Message)
-			}
-
-			return false, checkIfResourceExhaustedError(latestOpErr, errorMessages)
+			return false, errors2.ClassifyOperationErrors(op.Error.Errors)
 		}
 		return false, nil
 	})
@@ -484,21 +477,4 @@ func getUserData(userData string) *compute.MetadataItems {
 		Key:   "startup-script",
 		Value: &userData,
 	}
-}
-
-func classifyIfResourceExhaustedError(err error) error {
-	gerr, ok := err.(*googleapi.Error)
-	// https://cloud.google.com/compute/docs/troubleshooting/troubleshooting-vm-creation#zone_availability also depends on error message, that's why adopted this approach
-	if ok && strings.Contains(gerr.Message, "does not exist in zone") {
-		return &errors2.MachineResourceExhaustedError{Msg: err.Error()}
-	}
-	return err
-}
-
-func checkIfResourceExhaustedError(opErr *compute.OperationErrorErrors, errorMessages []string) error {
-	combinedErrMsg := strings.Join(errorMessages, "; ")
-	if opErr.Code == "RESOURCE_POOL_EXHAUSTED" || opErr.Code == "ZONE_RESOURCE_POOL_EXHAUSTED" || opErr.Code == "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS" || strings.Contains(opErr.Code, "QUOTA") {
-		return &errors2.MachineResourceExhaustedError{Msg: combinedErrMsg}
-	}
-	return fmt.Errorf("%s", combinedErrMsg)
 }
