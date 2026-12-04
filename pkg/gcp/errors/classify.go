@@ -61,6 +61,8 @@ var capacityReasonTokens = map[string]struct{}{
 	// Not listed in the documentation above, but returned by the Compute Engine API.
 	"vm_availability":              {},
 	"persistent_disk_availability": {},
+	"stockout":                     {},
+	"zone_availability":            {},
 }
 
 // storagePoolExhaustedMessage is part of the messages GCE returns (as
