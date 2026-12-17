@@ -33,7 +33,7 @@ func ValidateProviderSpec(spec *api.GCPProviderSpec) []error {
 	}
 
 	allErrs = append(allErrs, validateGCPNetworkInterfaces(spec.NetworkInterfaces, fldPath.Child("networkInterfaces"))...)
-	allErrs = append(allErrs, validateGCPMetadata(spec.Metadata, fldPath.Child("networkInterfaces"))...)
+	allErrs = append(allErrs, validateGCPMetadata(spec.Metadata, fldPath.Child("metadata"))...)
 	allErrs = append(allErrs, validateGCPGpu(spec.Gpu, fldPath.Child("gpu"))...)
 	allErrs = append(allErrs, validateGCPScheduling(spec.Scheduling, spec.Gpu, fldPath.Child("scheduling"))...)
 
@@ -163,13 +163,18 @@ func validateIpCidrRange(cidrRange string) error {
 }
 
 // forbiddenMetadataKeys lists GCE metadata keys that grant privileged execution or login access.
-// startup-script/startup-script-url run as root on every boot; ssh-keys grants persistent SSH login;
-// user-data was the original gate. All must be blocked to prevent pool-wide node compromise.
+// startup-script/startup-script-url run as root on every boot; ssh-keys/sshKeys grants persistent SSH login;
+// user-data is reserved for use by MCM to pass data to components running on the nodes;
+// shutdown-script/shutdown-script-url run as root on every shutdown and reboot.
+// All must be blocked to prevent pool-wide node compromise.
 var forbiddenMetadataKeys = map[string]struct{}{
-	"user-data":          {},
-	"startup-script":     {},
-	"startup-script-url": {},
-	"ssh-keys":           {},
+	"user-data":           {},
+	"startup-script":      {},
+	"startup-script-url":  {},
+	"ssh-keys":            {},
+	"sshKeys":             {},
+	"shutdown-script":     {},
+	"shutdown-script-url": {},
 }
 
 func validateGCPMetadata(metadata []*api.GCPMetadata, fldPath *field.Path) []error {
