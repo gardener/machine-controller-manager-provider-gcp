@@ -49,6 +49,21 @@ var _ = Describe("validateGCPMetadata", func() {
 			expectErr:   true,
 		},
 		{
+			description: "sshKeys is forbidden",
+			metadata:    []*api.GCPMetadata{{Key: "sshKeys", Value: new("user:ssh-rsa AAAA...")}},
+			expectErr:   true,
+		},
+		{
+			description: "shutdown-script is forbidden",
+			metadata:    []*api.GCPMetadata{{Key: "shutdown-script", Value: new("#!/bin/bash\nid")}},
+			expectErr:   true,
+		},
+		{
+			description: "shutdown-script-url is forbidden",
+			metadata:    []*api.GCPMetadata{{Key: "shutdown-script-url", Value: new("https://evil.example/script.sh")}},
+			expectErr:   true,
+		},
+		{
 			description: "multiple forbidden keys each produce an error",
 			metadata: []*api.GCPMetadata{
 				{Key: "startup-script", Value: new("payload")},
